@@ -94,6 +94,47 @@
   background: #102444cc;
   white-space: nowrap;
 }
+.flight-instruments {
+  position: absolute;
+  bottom: 36px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.flight-instruments button {
+  pointer-events: auto;
+  box-shadow: 0 2px 10px #00142b40;
+}
+.flight-readings,
+.flight-fallback {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  background: #102444ee;
+  color: #c0cee3;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.flight-fallback {
+  color: #ffdb8a;
+}
+.flight-readings b {
+  color: white;
+}
+.flight-readings span {
+  white-space: nowrap;
+}
+.flight-state {
+  color: #60edc6;
+}
 .flight-map .map-tools {
   align-items: flex-start;
 }

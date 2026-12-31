@@ -3,6 +3,20 @@ import { DEFENSE_RINGS, validateKeyUnit } from "../../utils/keyUnit.js";
 import type { AirlineRecord } from "../system-management/airline-management/types.js";
 import type { KeyUnitRecord } from "../system-management/key-unit-management/types.js";
 
+/** 相邻两个航点间的飞行计划，时间从整条航线起飞时算起。 */
+export interface FlightSegment {
+  /** 该段的三维长度，单位为米。 */
+  length: number;
+  /** 离开前一个航点的模拟秒数。 */
+  startSeconds: number;
+  /** 到达后一个航点的模拟秒数。 */
+  endSeconds: number;
+  /** 水平测地线，竖直升降时为 null。 */
+  line: EllipsoidGeodesic | null;
+  /** 进入这一段时的航向，正北为零，顺时针为正，单位为弧度。 */
+  heading: number;
+}
+
 /** 航线详情通过检查后，地图与右侧摘要共用这一次计算的结果。 */
 export interface AirlinePreview {
   /** 服务端保存的原始航线，length 只统计水平长度。 */
@@ -11,6 +25,8 @@ export interface AirlinePreview {
   points: Cartesian3[];
   /** 计划线坐标，长航段增加中间点以贴合椭球曲率。 */
   path: Cartesian3[];
+  /** 按飞行顺序排列的航段，比航点少一个。 */
+  segments: FlightSegment[];
   /** 包含升降的航程，单位为米。 */
   distance: number;
   /** 按航线速度预计的飞行时间，单位为秒。 */
@@ -46,6 +62,7 @@ export function prepareAirline(record: AirlineRecord): AirlinePreview {
     throw new Error("航点数量无效");
   const points: Cartesian3[] = [];
   const path: Cartesian3[] = [];
+  const segments: FlightSegment[] = [];
   let distance = 0;
   for (const [index, point] of waypoints.entries()) {
     const { longitude, latitude, altitude } = point;
@@ -67,9 +84,9 @@ export function prepareAirline(record: AirlineRecord): AirlinePreview {
       const previous = waypoints[index - 1];
       const climb = altitude - previous.altitude;
       let horizontal = 0;
+      let line: EllipsoidGeodesic | null = null;
       // 竖直升降没有水平方向，直接连接两个高度，不能用贴地线代替。
       if (previous.longitude !== longitude || previous.latitude !== latitude) {
-        let line: EllipsoidGeodesic;
         try {
           const start = Cartographic.fromDegrees(
             previous.longitude,
@@ -87,7 +104,12 @@ export function prepareAirline(record: AirlineRecord): AirlinePreview {
             throw new Error();
           line = new EllipsoidGeodesic(start, end);
           horizontal = line.surfaceDistance;
-          if (!Number.isFinite(horizontal)) throw new Error();
+          if (
+            !Number.isFinite(horizontal) ||
+            !Number.isFinite(line.startHeading) ||
+            !Number.isFinite(line.endHeading)
+          )
+            throw new Error();
         } catch {
           throw new Error(`第 ${index} 段航线无法计算水平距离`);
         }
@@ -105,15 +127,101 @@ export function prepareAirline(record: AirlineRecord): AirlinePreview {
             ),
           );
         }
+        if (horizontal === 0) line = null;
       }
       const length = Math.hypot(horizontal, climb);
       if (length === 0) throw new Error(`第 ${index} 段航线的两个航点重合`);
+      const startSeconds = distance / speed;
       distance += length;
+      const endSeconds = distance / speed;
+      if (!Number.isFinite(endSeconds) || endSeconds <= startSeconds)
+        throw new Error(`第 ${index} 段航线的预计用时无效`);
+      segments.push({ length, line, startSeconds, endSeconds, heading: 0 });
     }
     path.push(position);
   }
   const seconds = distance / speed;
   if (!Number.isFinite(seconds) || seconds <= 0)
     throw new Error("预计用时无效");
-  return { record, points, path, distance, seconds };
+  // 开头连续升降时先朝向后续第一段水平运动的方向。全程竖直则朝北。
+  let heading =
+    segments.find((segment) => segment.line)?.line?.startHeading ?? 0;
+  for (const segment of segments) {
+    segment.heading = segment.line?.startHeading ?? heading;
+    // 中途升降沿用上一段到达航点的方向。
+    heading = segment.line?.endHeading ?? heading;
+  }
+  return { record, points, path, segments, distance, seconds };
+}
+
+/** 同一时刻的三维位置及读数。画面和面板从这里取值。 */
+export interface FlightPosition {
+  /** 模拟开始后的秒数，限制在起点和终点之间。 */
+  seconds: number;
+  /** 当前航段序号，从 1 开始。 */
+  segment: number;
+  /** WGS84 地心地固坐标，单位为米。 */
+  position: Cartesian3;
+  /** 相对椭球面的高度，单位为米。 */
+  altitude: number;
+  /** 机头方向，正北为零，顺时针为正，单位为弧度。 */
+  heading: number;
+}
+
+/** 直接按时间定位。即使某帧跳过几个转弯，也不会把上一帧的误差带到下一帧。 */
+export function positionAt(
+  plan: AirlinePreview,
+  elapsed: number,
+): FlightPosition {
+  const seconds = Math.min(plan.seconds, Math.max(0, elapsed));
+  // 恰好到达中间航点时进入下一段，使用下一段的航向。
+  let index = 0;
+  while (
+    index < plan.segments.length - 1 &&
+    seconds >= plan.segments[index].endSeconds
+  )
+    index++;
+  const { line, startSeconds, endSeconds, heading } = plan.segments[index];
+  const start = plan.record.waypoints[index];
+  const end = plan.record.waypoints[index + 1];
+  const segment = index + 1;
+  if (seconds === startSeconds)
+    return {
+      seconds,
+      segment,
+      position: plan.points[index],
+      altitude: start.altitude,
+      heading,
+    };
+  if (seconds === endSeconds)
+    return {
+      seconds,
+      segment,
+      position: plan.points[index + 1],
+      altitude: end.altitude,
+      heading: line?.endHeading ?? heading,
+    };
+
+  const fraction = (seconds - startSeconds) / (endSeconds - startSeconds);
+  const altitude = start.altitude + (end.altitude - start.altitude) * fraction;
+  if (!line) {
+    const position = Cartesian3.fromDegrees(
+      start.longitude,
+      start.latitude,
+      altitude,
+    );
+    return { seconds, segment, position, altitude, heading };
+  }
+  const location = line.interpolateUsingFraction(fraction);
+  const position = Cartesian3.fromRadians(
+    location.longitude,
+    location.latitude,
+    altitude,
+  );
+  // 沿椭球飞行时航向会缓慢变化。距终点不足一厘米时直接沿用到达航向。
+  const direction =
+    line.surfaceDistance * (1 - fraction) < 0.01
+      ? line.endHeading
+      : new EllipsoidGeodesic(location, line.end).startHeading;
+  return { seconds, segment, position, altitude, heading: direction };
 }
