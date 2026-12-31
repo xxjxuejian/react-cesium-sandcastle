@@ -2,6 +2,8 @@
 
 当前分支 `frontend_single` 只使用独立 Node.js 后端接口。运行时 Mock、模拟账号和本地模拟路由已经移除。
 
+**换电脑时请看[换电脑操作指南](docs/换电脑操作指南.md)**，按顺序完成旧电脑导出、新电脑启动或已有电脑导入。指南也说明了两边都有改动时如何保留数据。
+
 ## 启动前后端
 
 换电脑时准备 Node.js 22.20.0 或更高版本和 pnpm。将两个仓库放入同一个父目录。前端使用 `frontend_single` 分支，[后端](https://github.com/xxjxuejian/react-cesium-server)使用 `main` 分支。以下两个终端均从父目录开始。
@@ -33,9 +35,7 @@ pnpm dev
 
 打开 Vite 显示的地址，登录后在“系统管理”中查看重点单位和航线。以后启动两个项目只需分别运行 `pnpm dev`。前端默认将 `/api` 代理到 `http://127.0.0.1:3000`，自定义端口时在前端 `.env.local` 设置 `VITE_API_PROXY_TARGET`。
 
-**换电脑前**，在后端仓库运行 `pnpm db:export`。检查 `git diff -- data/business-data.json`，确认联系人、电话和坐标等资料可以公开后，提交并推送这个文件。页面新增、修改和删除会保存在本机数据库中，只有导出并推送后才能在另一台电脑恢复。
-
-**换电脑后**，新库首次开发启动自动恢复，已有库在后端执行 `git pull --ff-only` 后运行 `pnpm db:import`。该操作会备份并整体替换三张业务表，不会同步账号或会话。两台电脑都有改动时请参考[后端同步与冲突说明](https://github.com/xxjxuejian/react-cesium-server/blob/main/README.md#换电脑时同步业务数据)。要保留原账号，请按[备份恢复说明](docs/backend/单实例部署与备份恢复.md)迁移数据库。
+页面编辑保存在本机数据库。换电脑前在后端运行 `pnpm db:export`，检查并推送 JSON。另一台电脑已有数据库时，拉取后还需运行 `pnpm db:import`。[完整命令与冲突处理](docs/换电脑操作指南.md)
 
 使用 Cesium ion 或天地图的示例还需在新电脑配置自己的 Token。
 
