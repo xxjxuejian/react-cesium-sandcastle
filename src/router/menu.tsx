@@ -3,6 +3,7 @@ import { createElement } from "react";
 import {
   DashboardOutlined,
   HomeOutlined,
+  SendOutlined,
   SettingOutlined,
   UserOutlined,
 } from "@ant-design/icons";
@@ -14,6 +15,7 @@ type MenuItem = Required<MenuProps>["items"][number];
 
 const iconMap = {
   HomeOutlined,
+  SendOutlined,
   UserOutlined,
   DashboardOutlined,
   SettingOutlined,

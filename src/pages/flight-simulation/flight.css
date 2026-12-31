@@ -1,0 +1,121 @@
+.flight {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 80px);
+  min-height: 360px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.flight-side {
+  flex: 0 0 280px;
+  min-width: 0;
+  overflow: auto;
+  background: var(--flight-bg);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.flight-side section {
+  padding: 16px;
+  border-top: 1px solid var(--flight-border);
+}
+.flight-side h3 {
+  font-weight: 600;
+  font-size: 15px;
+}
+.flight-side h4 {
+  font-weight: 500;
+  margin-top: 16px;
+}
+.flight-side p {
+  margin-top: 8px;
+  color: var(--flight-muted);
+  font-size: 13px;
+}
+.flight-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.flight-choice {
+  padding: 7px 10px;
+  text-align: left;
+  border: 1px solid var(--flight-border);
+  border-radius: 6px;
+}
+.flight-choice:hover {
+  background: var(--flight-hover);
+}
+.flight-choice[aria-pressed="true"] {
+  background: var(--flight-tint);
+  color: var(--flight-active);
+  border-color: var(--flight-active);
+}
+.flight-choice small {
+  color: var(--flight-muted);
+  font-size: 12px;
+}
+.flight-side table {
+  width: 100%;
+  margin-top: 16px;
+  font-size: 13px;
+  text-align: right;
+}
+.flight-side th {
+  font-weight: 400;
+  color: var(--flight-muted);
+  font-size: 12px;
+}
+.flight-side th:first-child,
+.flight-side td:first-child {
+  text-align: left;
+}
+.flight-side td {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--flight-border);
+}
+.flight-side dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  margin-top: 18px;
+}
+.flight-side dt {
+  color: var(--flight-muted);
+}
+.flight-side dd {
+  text-align: right;
+  font-weight: 500;
+}
+.flight-time {
+  color: var(--flight-active);
+  font-size: 18px;
+}
+.flight-help {
+  background: #102444cc;
+  white-space: nowrap;
+}
+.flight-map .map-tools {
+  align-items: flex-start;
+}
+.flight-map .map-tools-notices {
+  bottom: auto;
+  top: 44px;
+}
+@media (max-width: 1199.98px) {
+  .flight-side {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 30;
+    width: min(300px, 88%);
+  }
+}
+@media (max-width: 520px) {
+  .flight-map .map-tools {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+  }
+  .flight-map .map-tools-panel {
+    max-width: 100%;
+  }
+}
