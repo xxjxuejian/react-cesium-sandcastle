@@ -10,6 +10,7 @@ import {
 } from "@/api/userManagement";
 import { UserFormModal } from "./components/UserFormModal";
 import { UserTablePanel } from "./components/UserTablePanel";
+import { passwordLengthRule } from "./passwordRule";
 import type { UserFormInput, UserQueryParams, UserRecord } from "./types";
 import { useAuthStore } from "@/store/auth";
 import { isRequestCanceled } from "@/utils/request";
@@ -216,7 +217,7 @@ export default function UserManagement() {
             label="新密码"
             rules={[
               { required: true, message: "请输入新密码" },
-              { min: 15, max: 128, message: "密码长度须为 15～128 个字符" },
+              passwordLengthRule,
             ]}
           >
             <Input.Password autoComplete="new-password" maxLength={128} />

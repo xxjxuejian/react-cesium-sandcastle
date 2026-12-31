@@ -71,7 +71,7 @@ export interface UserFormValues {
 
 /** 新增真实账号时需要同时提供初始密码。 */
 export interface UserCreateValues extends UserFormValues {
-  /** 初始密码，15～128 个字符，响应中不会返回。 */
+  /** 初始密码，开发时 8～128 个字符，生产时 15～128 个字符，响应中不会返回。 */
   password: string;
 }
 

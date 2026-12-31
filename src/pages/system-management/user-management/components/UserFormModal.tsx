@@ -2,6 +2,7 @@ import { Form, Input, Modal, Select } from "antd";
 import { useEffect } from "react";
 
 import type { UserFormInput, UserRecord } from "../types";
+import { passwordLengthRange, passwordLengthRule } from "../passwordRule";
 
 /** 用户新增和编辑弹窗，由列表页负责请求及保存状态。 */
 interface UserFormModalProps {
@@ -132,13 +133,13 @@ export function UserFormModal({
             preserve={false}
             rules={[
               { required: true, message: "请输入初始密码" },
-              { min: 15, max: 128, message: "密码长度须为 15～128 个字符" },
+              passwordLengthRule,
             ]}
           >
             <Input.Password
               autoComplete="new-password"
               maxLength={128}
-              placeholder="请输入 15～128 个字符的初始密码"
+              placeholder={`请输入 ${passwordLengthRange} 个字符的初始密码`}
             />
           </Form.Item>
         )}
