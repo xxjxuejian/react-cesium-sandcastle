@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { Cartesian3, Cartographic } from "cesium";
 import {
   checkUnit,
+  splitFlightPath,
   positionAt,
   prepareAirline,
 } from "../src/pages/flight-simulation/preview.js";
@@ -46,6 +47,22 @@ test("竖直航段保留两个端点，预计时长包含高度差", () => {
   );
 });
 
+test("竖直飞行中止时轨迹只到当前高度，重飞从一个起点开始", () => {
+  const plan = prepareAirline(vertical);
+  const halfway = positionAt(plan, 10);
+  const stopped = splitFlightPath(plan, halfway);
+  assert.deepEqual(stopped.remaining, [halfway.position, plan.points[1]]);
+  assert.deepEqual(splitFlightPath(plan, positionAt(plan, 0)), {
+    flown: [plan.points[0]],
+    remaining: plan.path,
+  });
+  assert.deepEqual(splitFlightPath(plan, positionAt(plan, 20)), {
+    flown: plan.path,
+    remaining: [plan.points[1]],
+  });
+  assert.deepEqual(stopped.flown, [plan.points[0], halfway.position]);
+});
+
 test("斜飞后垂直下降，逐段累加三维航程，采样点不改变原航点", () => {
   // 赤道上 3000 米，爬升 4000 米，再原地下落 4000 米。
   const longitude = ((3000 / 6378137) * 180) / Math.PI;
@@ -66,6 +83,13 @@ test("斜飞后垂直下降，逐段累加三维航程，采样点不改变原�
   assert.ok(Math.abs(first.length - 5000) < 1e-4);
   assert.ok(Math.abs(first.endSeconds - 1000) < 1e-4);
   const midway = positionAt(preview, first.endSeconds / 2);
+  const trail = splitFlightPath(preview, midway).flown;
+  assert.equal(trail.at(-1), midway.position);
+  assert.equal(trail[1], preview.path[1]);
+  assert.ok(!trail.includes(preview.points[1]));
+  const remaining = splitFlightPath(preview, midway).remaining;
+  assert.equal(remaining[0], midway.position);
+  assert.deepEqual(remaining.slice(1), preview.path.slice(trail.length - 1));
   assert.equal(midway.altitude, 2000);
   assert.ok(
     Cartesian3.distance(
@@ -76,9 +100,17 @@ test("斜飞后垂直下降，逐段累加三维航程，采样点不改变原�
   const turn = positionAt(preview, first.endSeconds);
   assert.equal(turn.segment, 2);
   assert.deepEqual(turn.position, preview.points[1]);
+  assert.deepEqual(
+    splitFlightPath(preview, turn).flown,
+    preview.path.slice(0, -1),
+  );
   const descent = positionAt(preview, first.endSeconds + 400);
   assert.ok(Math.abs(descent.altitude - 2000) < 1e-6);
   assert.ok(Math.abs(descent.heading - Math.PI / 2) < 1e-8);
+  assert.deepEqual(splitFlightPath(preview, descent).flown, [
+    ...preview.path.slice(0, -1),
+    descent.position,
+  ]);
 });
 
 test("同点、无效速度、异常高度与对跖点不提交给地图", () => {
@@ -179,6 +211,40 @@ test("先爬升再向东、向北、向西，连续转弯或跳帧都按同一�
       positionAt(plan, second);
     assert.deepEqual(positionAt(plan, time), direct);
   }
+});
+
+test("一次跨过多个转弯时保留中间航点，恰好到达航点时不重复连接", () => {
+  const waypoints = [
+    [0, 0],
+    [0.001, 0],
+    [0.001, 0.001],
+    [0, 0.001],
+    [0, 0],
+  ].map(([longitude, latitude], index) => ({
+    longitude,
+    latitude,
+    altitude: 20,
+    order: index + 1,
+  }));
+  const plan = prepareAirline({
+    ...vertical,
+    waypoints,
+    waypointCount: waypoints.length,
+  });
+  const last = plan.segments[3];
+  const frame = positionAt(plan, (last.startSeconds + last.endSeconds) / 2);
+  assert.deepEqual(splitFlightPath(plan, frame).flown, [
+    ...plan.points.slice(0, 4),
+    frame.position,
+  ]);
+  assert.deepEqual(
+    splitFlightPath(plan, positionAt(plan, last.startSeconds)).flown,
+    plan.points.slice(0, 4),
+  );
+  assert.deepEqual(
+    splitFlightPath(plan, positionAt(plan, plan.seconds)).flown,
+    plan.points,
+  );
 });
 
 test("过大的防御圈不能直接传给 Cesium", () => {

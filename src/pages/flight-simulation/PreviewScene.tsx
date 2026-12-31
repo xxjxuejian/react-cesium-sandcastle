@@ -2,6 +2,7 @@ import {
   AimOutlined,
   NodeIndexOutlined,
   FullscreenOutlined,
+  SendOutlined,
 } from "@ant-design/icons";
 import { Button, Space } from "antd";
 import { useTranslation } from "react-i18next";
@@ -32,6 +33,10 @@ interface PreviewProps {
   unit: KeyUnitRecord | null;
   /** 已通过校验的计划线，null 表示尚未加载。 */
   airline: AirlinePreview | null;
+  /** 为 true 时由播放器控制相机，调整面板大小也不重新取景。 */
+  following: boolean;
+  /** 切换跟随与全景。配置阶段省略，此时只能定位预览对象。 */
+  onFollowChange?: (following: boolean) => void;
 }
 
 /** 让外圈最高点、最低点和航点都进入画面。倾斜观察才能看清垂直升降。 */
@@ -87,9 +92,15 @@ const labelStyle = {
 };
 
 /** 只在 CesiumMap 创建 Viewer 后挂载，底图和业务图形都使用同一张地图。 */
-export function PreviewScene({ unit, airline }: PreviewProps) {
+export function PreviewScene({
+  unit,
+  airline,
+  following,
+  onFollowChange,
+}: PreviewProps) {
   const viewer = useCesium();
   const basemap = useBasemap("tianditu");
+  const previewing = !onFollowChange;
   const { t } = useTranslation();
 
   useCesiumEffect((map) => {
@@ -156,20 +167,23 @@ export function PreviewScene({ unit, airline }: PreviewProps) {
     (map) => {
       if (!airline) return;
       const entities: Entity[] = [];
-      entities.push(
-        map.entities.add({
-          polyline: {
-            positions: airline.path,
-            arcType: ArcType.NONE,
-            width: 5,
-            material: new PolylineOutlineMaterialProperty({
-              color: blue,
-              outlineColor: Color.WHITE,
-              outlineWidth: 1,
-            }),
-          },
-        }),
-      );
+      // 起飞后由播放器接管折线，航点和标签继续保留。
+      if (previewing) {
+        entities.push(
+          map.entities.add({
+            polyline: {
+              positions: airline.path,
+              arcType: ArcType.NONE,
+              width: 5,
+              material: new PolylineOutlineMaterialProperty({
+                color: blue,
+                outlineColor: Color.WHITE,
+                outlineWidth: 1,
+              }),
+            },
+          }),
+        );
+      }
       airline.points.forEach((position, index) => {
         const start = index === 0;
         const end = index === airline.points.length - 1;
@@ -206,11 +220,12 @@ export function PreviewScene({ unit, airline }: PreviewProps) {
         map.scene.requestRender();
       };
     },
-    [airline, t],
+    [airline, t, previewing],
   );
 
   useCesiumEffect(
     (map) => {
+      if (following) return;
       locate(map, unit, airline);
       // CesiumMap 负责调整画布尺寸。这里在布局稳定后重新取景，避免航点移到窄屏之外。
       if (typeof ResizeObserver === "undefined") return;
@@ -227,7 +242,7 @@ export function PreviewScene({ unit, airline }: PreviewProps) {
         observer.disconnect();
       };
     },
-    [unit, airline],
+    [unit, airline, following],
   );
 
   return (
@@ -235,11 +250,26 @@ export function PreviewScene({ unit, airline }: PreviewProps) {
       <Space.Compact className="absolute left-3 top-3 shadow">
         <Button
           icon={<FullscreenOutlined />}
-          onClick={() => locate(viewer, unit, airline)}
+          type={onFollowChange && !following ? "primary" : "default"}
+          onClick={() => {
+            // 从跟随退出时，等播放器释放相机坐标系，再由上面的副作用重新取景。
+            if (following) onFollowChange?.(false);
+            else locate(viewer, unit, airline);
+          }}
         >
           {t("simulation.overview")}
         </Button>
-        {unit && (
+        {onFollowChange && (
+          <Button
+            icon={<SendOutlined />}
+            type={following ? "primary" : "default"}
+            aria-pressed={following}
+            onClick={() => onFollowChange(true)}
+          >
+            {t("simulation.follow")}
+          </Button>
+        )}
+        {!onFollowChange && unit && (
           <Button
             title={t("simulation.focusUnit")}
             aria-label={t("simulation.focusUnit")}
@@ -247,7 +277,7 @@ export function PreviewScene({ unit, airline }: PreviewProps) {
             onClick={() => locate(viewer, unit, null)}
           />
         )}
-        {airline && (
+        {!onFollowChange && airline && (
           <Button
             title={t("simulation.focusAirline")}
             aria-label={t("simulation.focusAirline")}

@@ -5,6 +5,10 @@ import type { KeyUnitRecord } from "../system-management/key-unit-management/typ
 
 /** 相邻两个航点间的飞行计划，时间从整条航线起飞时算起。 */
 export interface FlightSegment {
+  /** 该段起点在计划线 path 中的下标，包含之前长航段的加密采样点。 */
+  pathStart: number;
+  /** 该段终点在 path 中的下标，也是下一段的起点下标。 */
+  pathEnd: number;
   /** 该段的三维长度，单位为米。 */
   length: number;
   /** 离开前一个航点的模拟秒数。 */
@@ -81,6 +85,7 @@ export function prepareAirline(record: AirlineRecord): AirlinePreview {
     const position = Cartesian3.fromDegrees(longitude, latitude, altitude);
     points.push(position);
     if (index > 0) {
+      const pathStart = path.length - 1;
       const previous = waypoints[index - 1];
       const climb = altitude - previous.altitude;
       let horizontal = 0;
@@ -136,7 +141,15 @@ export function prepareAirline(record: AirlineRecord): AirlinePreview {
       const endSeconds = distance / speed;
       if (!Number.isFinite(endSeconds) || endSeconds <= startSeconds)
         throw new Error(`第 ${index} 段航线的预计用时无效`);
-      segments.push({ length, line, startSeconds, endSeconds, heading: 0 });
+      segments.push({
+        pathStart,
+        pathEnd: path.length,
+        length,
+        line,
+        startSeconds,
+        endSeconds,
+        heading: 0,
+      });
     }
     path.push(position);
   }
@@ -166,6 +179,21 @@ export interface FlightPosition {
   altitude: number;
   /** 机头方向，正北为零，顺时针为正，单位为弧度。 */
   heading: number;
+}
+
+/** 在无人机位置把航线分成两段，避免两种颜色在相同深度互相遮挡。 */
+export function splitFlightPath(plan: AirlinePreview, frame: FlightPosition) {
+  const { pathStart, pathEnd, startSeconds, endSeconds } =
+    plan.segments[frame.segment - 1];
+  // 同一段内的采样点按时间等分。用完整计划线切分，倍速跳过的转弯也会保留。
+  const fraction = (frame.seconds - startSeconds) / (endSeconds - startSeconds);
+  const index = pathStart + fraction * (pathEnd - pathStart);
+  // 恰好到达采样点时，两侧都排除该点，再分别接上当前位置，避免重复连线。
+  const flown = plan.path.slice(0, Math.ceil(index));
+  flown.push(frame.position);
+  const remaining = plan.path.slice(Math.floor(index) + 1);
+  remaining.unshift(frame.position);
+  return { flown, remaining };
 }
 
 /** 直接按时间定位。即使某帧跳过几个转弯，也不会把上一帧的误差带到下一帧。 */

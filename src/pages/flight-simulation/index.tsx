@@ -17,6 +17,13 @@ import { DEFENSE_RINGS } from "@/utils/keyUnit";
 import type { KeyUnitRecord } from "../system-management/key-unit-management/types";
 import { prepareAirline, type AirlinePreview } from "./preview";
 import { FlightPlayer } from "./FlightPlayer";
+import {
+  alertAt,
+  AlertCalculationError,
+  planAlerts,
+  type AlertEvent,
+  type AlertReading,
+} from "./alerts";
 import { PreviewScene } from "./PreviewScene";
 import { SourcePicker } from "./SourcePicker";
 import "./flight.css";
@@ -42,6 +49,10 @@ interface FlightSnapshot {
   unit: KeyUnitRecord;
   /** 起飞时的完整航线和按速度计算的飞行计划。 */
   airline: AirlinePreview;
+  /** 起点的告警读数，保证第 0 秒即可显示命中状态。 */
+  initialAlert: AlertReading;
+  /** 按时间排序的全部变化，播放器只展示已经发生的部分。 */
+  events: AlertEvent[];
 }
 
 export default function FlightSimulation() {
@@ -50,6 +61,10 @@ export default function FlightSimulation() {
   const [selectedUnit, setUnit] = useState<KeyUnitRecord | null>(null);
   const [selectedAirline, setAirline] = useState<AirlinePreview | null>(null);
   const [flight, setFlight] = useState<FlightSnapshot | null>(null);
+  const [following, setFollowing] = useState(false);
+  const [flightNumber, setFlightNumber] = useState(0);
+  const [alertPanel, setAlertPanel] = useState<HTMLDivElement | null>(null);
+  const [invalidSegment, setInvalidSegment] = useState<number | null>(null);
   const unit = flight?.unit ?? selectedUnit;
   const airline = flight?.airline ?? selectedAirline;
   const [showConfig, setShowConfig] = useState(true);
@@ -66,14 +81,28 @@ export default function FlightSimulation() {
   function startFlight() {
     if (flight || !selectedUnit || !selectedAirline) return;
     // 只复制接口的普通数据。Cesium 测地线包含类方法，需从航点重新构造。
-    setFlight({
-      unit: structuredClone(selectedUnit),
-      airline: prepareAirline(structuredClone(selectedAirline.record)),
-    });
+    const unit = structuredClone(selectedUnit);
+    const airline = prepareAirline(structuredClone(selectedAirline.record));
+    try {
+      // 先验证起点和整条计划，计算失败时不启动时钟。
+      const initialAlert = alertAt(
+        unit,
+        airline.points[0],
+        airline.record.waypoints[0].altitude,
+      );
+      const events = planAlerts(unit, airline);
+      setFlight({ unit, airline, initialAlert, events });
+      setInvalidSegment(null);
+    } catch (error) {
+      setInvalidSegment(
+        error instanceof AlertCalculationError ? error.segment : 1,
+      );
+    }
     setDrawer(null);
   }
 
   function configure() {
+    setFollowing(false);
     setFlight(null);
     setUnit(null);
     setAirline(null);
@@ -133,7 +162,7 @@ export default function FlightSimulation() {
               : setDrawer(summaryOpen ? null : "summary")
           }
         >
-          {t("simulation.summary")}
+          {t(flight ? "simulation.alerts" : "simulation.summary")}
         </Button>
       </header>
       <div className="relative flex min-h-0 flex-1">
@@ -149,6 +178,10 @@ export default function FlightSimulation() {
           {flight ? (
             <section>
               <h3>{t("simulation.locked")}</h3>
+              <div className="flight-legend">
+                <span>{t("simulation.planned")}</span>
+                <span>{t("simulation.flown")}</span>
+              </div>
               <h4>
                 <AimOutlined /> {unit?.name}
               </h4>
@@ -167,18 +200,57 @@ export default function FlightSimulation() {
             </section>
           ) : (
             <>
-              <SourcePicker kind="unit" onChange={setUnit} />
-              <SourcePicker kind="airline" onChange={setAirline} />
+              <SourcePicker
+                kind="unit"
+                onChange={(value) => {
+                  setInvalidSegment(null);
+                  setUnit(value);
+                }}
+              />
+              <SourcePicker
+                kind="airline"
+                onChange={(value) => {
+                  setInvalidSegment(null);
+                  setAirline(value);
+                }}
+              />
             </>
           )}
         </aside>
         <div className="flight-map relative min-w-0 flex-1">
           <CesiumMap options={mapOptions}>
-            <PreviewScene unit={unit} airline={airline} />
+            <PreviewScene
+              unit={unit}
+              airline={airline}
+              following={following}
+              onFollowChange={flight ? setFollowing : undefined}
+            />
             {flight ? (
-              <FlightPlayer plan={flight.airline} onConfigure={configure} />
+              <FlightPlayer
+                key={flightNumber}
+                plan={flight.airline}
+                unit={flight.unit}
+                initialAlert={flight.initialAlert}
+                events={flight.events}
+                alertPanel={alertPanel}
+                following={following}
+                onConfigure={configure}
+                onLocateEvent={() => {
+                  setFollowing(true);
+                  setDrawer(null);
+                }}
+                onRestart={() => {
+                  // 只重新挂载播放器，旧轨迹和监听随之清除，地图和起飞快照继续保留。
+                  setFlightNumber((number) => number + 1);
+                }}
+              />
             ) : (
               <div className="flight-instruments">
+                {invalidSegment !== null && (
+                  <div className="flight-fallback" role="alert">
+                    {t("simulation.alertError", { segment: invalidSegment })}
+                  </div>
+                )}
                 {unit && airline ? (
                   <Button
                     type="primary"
@@ -198,6 +270,7 @@ export default function FlightSimulation() {
           </CesiumMap>
         </div>
         <aside className="flight-side right-0" hidden={!summaryOpen}>
+          {flight && <div key={flightNumber} ref={setAlertPanel} />}
           <section>
             <h3>
               <AimOutlined /> {t("simulation.unit")}
