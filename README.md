@@ -4,24 +4,40 @@
 
 ## 启动前后端
 
-后端目录为同级的 `react-cesium-server/`。首次启动按后端 README 完成依赖安装、`pnpm db:migrate` 和管理员初始化，再运行：
+换电脑时准备 Node.js 22.20.0 或更高版本和 pnpm。将两个仓库放入同一个父目录。前端使用 `frontend_single` 分支，[后端](https://github.com/xxjxuejian/react-cesium-server)使用 `main` 分支。以下两个终端均从父目录开始。
+
+首次下载时，在准备存放两个项目的目录中执行以下命令。
 
 ```powershell
-cd D:\Desktop\my-projects\react-cesium-server
-pnpm dev
+git clone -b main https://github.com/xxjxuejian/react-cesium-server.git
+git clone -b frontend_single https://github.com/xxjxuejian/react-cesium-sandcastle.git
 ```
 
-另开终端启动前端：
+先启动后端。
 
 ```powershell
-cd D:\Desktop\my-projects\react-cesium-sandcastle
+cd .\react-cesium-server
 pnpm install
 pnpm dev
 ```
 
-打开 Vite 显示的地址，使用真实账号登录。`pnpm dev` 默认将 `/api` 代理到 `http://127.0.0.1:3000`；自定义端口时在前端 `.env.local` 设置 `VITE_API_PROXY_TARGET`。原 `pnpm dev:backend` 命令已经移除。
+默认本机配置下，如果后端 `data/app.db` 不存在，首次开发启动自动建表、创建管理员，并导入 3 个重点单位和 6 条航线。默认登录信息见后端本机的 `data/initial-admin.txt`。若已配置管理员密码，使用配置值。已有数据库和账号继续保留。
+
+另开终端启动前端。
+
+```powershell
+cd .\react-cesium-sandcastle
+pnpm install
+pnpm dev
+```
+
+打开 Vite 显示的地址，登录后在“系统管理”中查看重点单位和航线。以后启动两个项目只需分别运行 `pnpm dev`。前端默认将 `/api` 代理到 `http://127.0.0.1:3000`，自定义端口时在前端 `.env.local` 设置 `VITE_API_PROXY_TARGET`。
+
+Git 只同步示例。已有开发库可在后端手动运行 `pnpm db:demo` 补充示例。要保留原电脑的账号和其他数据，请在新电脑首次启动前按[备份恢复说明](docs/backend/单实例部署与备份恢复.md)迁移数据库。使用 Cesium ion 或天地图的示例还需在新电脑配置自己的 Token。
 
 后端当前开放登录以及用户、避难场所、航线和重点单位四个管理模块。阶段 0～7 的本地实现与验收已完成，进度见 [后端阶段任务](docs/backend/后端分阶段实施任务.md)。生产启动、备份恢复和升级步骤见[单实例部署与备份恢复](docs/backend/单实例部署与备份恢复.md)，实际检查范围见[阶段 7 验收记录](docs/backend/阶段7验收记录.md)。
+
+下一阶段的开发计划见[无人机模拟飞行与告警分阶段实施任务（阶段 8～12）](docs/无人机模拟飞行与告警分阶段实施任务.md)。从选择已有航线和重点单位开始，逐步实现三维飞行、播放控制、告警和历史回放。当前为需求设计，尚未实现。
 
 ## 检查命令
 
